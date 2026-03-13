@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Game of Life</title>
+  <style>
+    body { font-family: system-ui, sans-serif; display:flex; flex-direction:column; align-items:center; padding:1rem }
+    canvas { border:1px solid #888; image-rendering:pixelated }
+    .controls { margin:0.5rem; display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap }
+  </style>
+</head>
+<body>
+  <h1>Game of Life</h1>
+  <div class="controls">
+    <button id="start">Start</button>
+    <button id="stop">Stop</button>
+    <label for="randRange">Random fill:</label>
+    <input id="randRange" type="range" min="0" max="100" value="18">
+    <span id="randVal">18%</span>
+    <button id="random">Random</button>
+    <button id="clear">Clear</button>
+  </div>
+  <canvas id="board" width="600" height="400"></canvas>
+
+  <script>
+    const canvas = document.getElementById('board');
+    const ctx = canvas.getContext('2d');
+    let rows = 80, cols = 120;
+    const cellW = Math.floor(canvas.width / cols);
+    const cellH = Math.floor(canvas.height / rows);
+    let running = false, timer = null;
+
+    async function fetchState() {
+      const res = await fetch('/api/state');
+      return res.json();
+    }
+
+    async function postAction(path, params = null) {
+      let url = '/api/' + path;
+      if (params) {
+        const qs = new URLSearchParams(params);
+        url += '?' + qs.toString();
+      }
+      const res = await fetch(url, { method: 'POST' });
+      return res.json();
+    }
+
+    function draw(state) {
+      rows = state.rows; cols = state.cols;
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(0,0,canvas.width,canvas.height);
+      ctx.fillStyle = '#222';
+      const grid = state.grid;
+      for (let r=0;r<rows;r++) for (let c=0;c<cols;c++) if (grid[r][c]) ctx.fillRect(c*cellW, r*cellH, cellW, cellH);
+    }
+
+    canvas.addEventListener('click', async e => {
+      const rect = canvas.getBoundingClientRect();
+      const x = e.clientX - rect.left, y = e.clientY - rect.top;
+      const c = Math.floor(x / cellW), r = Math.floor(y / cellH);
+      const state = await postAction('toggle', { r, c });
+      draw(state);
+    });
+
+    document.getElementById('start').addEventListener('click', () => {
+      if (!running) { running = true; timer = setInterval(async ()=>{ const s = await postAction('step'); draw(s); }, 100); }
+    });
+    document.getElementById('stop').addEventListener('click', () => { running = false; clearInterval(timer); timer = null; });
+    const randRange = document.getElementById('randRange');
+    const randVal = document.getElementById('randVal');
+    randRange.addEventListener('input', () => { randVal.textContent = randRange.value + '%'; });
+    document.getElementById('random').addEventListener('click', async () => {
+      const pct = parseInt(randRange.value, 10) || 0;
+      const p = (pct / 100).toFixed(3);
+      const s = await postAction('random', { p });
+      draw(s);
+    });
+    document.getElementById('clear').addEventListener('click', async () => { const s = await postAction('clear'); draw(s); });
+
+    // initial
+    fetchState().then(draw).catch(err => console.error(err));
+  </script>
+</body>
+</html>
